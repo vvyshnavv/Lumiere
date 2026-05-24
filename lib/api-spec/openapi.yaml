@@ -1,0 +1,339 @@
+openapi: 3.1.0
+info:
+  # Do not change the title, if the title changes, the import paths will be broken
+  title: Api
+  version: 0.1.0
+  description: Movie Recommendation System API
+servers:
+  - url: /api
+    description: Base API path
+tags:
+  - name: health
+    description: Health operations
+  - name: movies
+    description: Movie operations
+  - name: recommendations
+    description: Recommendation operations
+  - name: visualization
+    description: Visualization operations
+paths:
+  /healthz:
+    get:
+      operationId: healthCheck
+      tags: [health]
+      summary: Health check
+      description: Returns server health status
+      responses:
+        "200":
+          description: Healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+
+  /movies:
+    get:
+      operationId: listMovies
+      tags: [movies]
+      summary: List all movies
+      description: Returns all movies in the dataset
+      responses:
+        "200":
+          description: List of movies
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Movie"
+
+  /movies/search:
+    get:
+      operationId: searchMovies
+      tags: [movies]
+      summary: Search movies by title
+      description: Returns movies matching the search query
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+          description: Search query string
+      responses:
+        "200":
+          description: Matching movies
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Movie"
+        "400":
+          description: Missing query parameter
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+
+  /movies/{movieId}:
+    get:
+      operationId: getMovie
+      tags: [movies]
+      summary: Get movie by ID
+      description: Returns a single movie by its ID
+      parameters:
+        - name: movieId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Movie found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Movie"
+        "404":
+          description: Movie not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+
+  /recommendations:
+    post:
+      operationId: getRecommendations
+      tags: [recommendations]
+      summary: Get movie recommendations
+      description: Returns recommended movies based on K-Means clustering and cosine similarity
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RecommendationInput"
+      responses:
+        "200":
+          description: Recommendations returned
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecommendationResult"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "404":
+          description: Movie not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+
+  /visualization/cluster-plot:
+    get:
+      operationId: getClusterPlot
+      tags: [visualization]
+      summary: Get cluster scatter plot
+      description: Returns the K-Means cluster scatter plot as a base64 PNG image
+      responses:
+        "200":
+          description: Cluster plot image
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VisualizationImage"
+
+  /visualization/elbow-plot:
+    get:
+      operationId: getElbowPlot
+      tags: [visualization]
+      summary: Get elbow method plot
+      description: Returns the elbow method graph for optimal cluster selection as base64 PNG
+      responses:
+        "200":
+          description: Elbow plot image
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VisualizationImage"
+
+  /stats:
+    get:
+      operationId: getStats
+      tags: [movies]
+      summary: Get dataset statistics
+      description: Returns overview stats about the movie dataset and clustering model
+      responses:
+        "200":
+          description: Dataset statistics
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DatasetStats"
+
+components:
+  schemas:
+    HealthStatus:
+      type: object
+      properties:
+        status:
+          type: string
+      required:
+        - status
+
+    Movie:
+      type: object
+      properties:
+        movieId:
+          type: integer
+        title:
+          type: string
+        genres:
+          type: string
+        avgRating:
+          type: number
+        numRatings:
+          type: integer
+        clusterId:
+          type: integer
+      required:
+        - movieId
+        - title
+        - genres
+        - avgRating
+        - numRatings
+        - clusterId
+
+    RecommendationInput:
+      type: object
+      properties:
+        movieTitle:
+          type: string
+          description: Title of the movie to find recommendations for
+        numRecommendations:
+          type: integer
+          description: Number of recommendations to return (default 5)
+      required:
+        - movieTitle
+
+    RecommendedMovie:
+      type: object
+      properties:
+        movieId:
+          type: integer
+        title:
+          type: string
+        genres:
+          type: string
+        avgRating:
+          type: number
+        numRatings:
+          type: integer
+        clusterId:
+          type: integer
+        similarityScore:
+          type: number
+          description: Cosine similarity score (0-1)
+        rank:
+          type: integer
+      required:
+        - movieId
+        - title
+        - genres
+        - avgRating
+        - numRatings
+        - clusterId
+        - similarityScore
+        - rank
+
+    RecommendationResult:
+      type: object
+      properties:
+        inputMovie:
+          $ref: "#/components/schemas/Movie"
+        recommendations:
+          type: array
+          items:
+            $ref: "#/components/schemas/RecommendedMovie"
+        clusterInfo:
+          $ref: "#/components/schemas/ClusterInfo"
+        aiExplanation:
+          type: string
+          description: Human-readable explanation of how recommendations were made
+      required:
+        - inputMovie
+        - recommendations
+        - clusterInfo
+        - aiExplanation
+
+    ClusterInfo:
+      type: object
+      properties:
+        clusterId:
+          type: integer
+        clusterSize:
+          type: integer
+        topGenres:
+          type: array
+          items:
+            type: string
+        avgRating:
+          type: number
+      required:
+        - clusterId
+        - clusterSize
+        - topGenres
+        - avgRating
+
+    VisualizationImage:
+      type: object
+      properties:
+        image:
+          type: string
+          description: Base64 encoded PNG image
+        title:
+          type: string
+        description:
+          type: string
+      required:
+        - image
+        - title
+        - description
+
+    DatasetStats:
+      type: object
+      properties:
+        totalMovies:
+          type: integer
+        totalRatings:
+          type: integer
+        numClusters:
+          type: integer
+        avgRating:
+          type: number
+        topGenres:
+          type: array
+          items:
+            type: string
+        modelAccuracy:
+          type: string
+      required:
+        - totalMovies
+        - totalRatings
+        - numClusters
+        - avgRating
+        - topGenres
+        - modelAccuracy
+
+    ApiError:
+      type: object
+      properties:
+        error:
+          type: string
+      required:
+        - error
